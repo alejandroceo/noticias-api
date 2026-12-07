@@ -1,200 +1,158 @@
-const fetch = require('node-fetch');
-const cheerio = require('cheerio');
+const Parser = require('rss-parser');
 const fs = require('fs');
 const path = require('path');
 const { fuentes, config } = require('./fuentes');
 
-// Ruta del archivo JSON de noticias
 const RUTA_NOTICIAS = path.join(__dirname, '..', 'api', 'data', 'noticias.json');
+const parser = new Parser({ timeout: config.timeout });
 
-/**
- * Carga las noticias existentes del JSON
- */
 function cargarNoticiasExistentes() {
     try {
         if (fs.existsSync(RUTA_NOTICIAS)) {
-            const data = fs.readFileSync(RUTA_NOTICIAS, 'utf8');
-            return JSON.parse(data);
+            return JSON.parse(fs.readFileSync(RUTA_NOTICIAS, 'utf8'));
         }
-    } catch (error) {
-        console.error('Error cargando noticias existentes:', error.message);
+    } catch (e) {
+        console.error('Error cargando existentes:', e.message);
     }
     return { noticias: [], ultimaActualizacion: null };
 }
 
-/**
- * Guarda las noticias en el JSON
- */
 function guardarNoticias(datos) {
     const dir = path.dirname(RUTA_NOTICIAS);
-    if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-    }
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(RUTA_NOTICIAS, JSON.stringify(datos, null, 2), 'utf8');
-    console.log(`✅ Noticias guardadas: ${datos.noticias.length} total`);
+    console.log(`✅ Total guardado: ${datos.noticias.length} noticias`);
 }
 
-/**
- * Genera un ID único para la noticia
- */
 function generarId() {
     return Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
 }
 
-/**
- * Limpia y normaliza texto
- */
-function limpiarTexto(texto) {
-    if (!texto) return '';
-    return texto
+function limpiarHTML(html) {
+    if (!html) return '';
+    return html
+        .replace(/<[^>]*>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
         .replace(/\s+/g, ' ')
-        .replace(/[<>]/g, '')
         .trim();
 }
 
-/**
- * Obtiene URL absoluta de imagen
- */
-function obtenerUrlImagen(src, baseUrl) {
-    if (!src) return 'https://via.placeholder.com/800x400?text=Sin+Imagen';
-    if (src.startsWith('http')) return src;
-    if (src.startsWith('//')) return 'https:' + src;
-    return new URL(src, baseUrl).href;
+function obtenerImagen(item) {
+    // Intenta varios campos donde puede venir la imagen
+    if (item.enclosure && item.enclosure.url) return item.enclosure.url;
+    if (item.mediaContent && item.mediaContent.url) return item.mediaContent.url;
+    if (item.mediaThumbnail && item.mediaThumbnail.url) return item.mediaThumbnail.url;
+    
+    // Buscar en el contenido
+    const contenido = item.content || item['content:encoded'] || item.description || '';
+    const match = contenido.match(/<img[^>]+src="([^"]+)"/);
+    if (match) return match[1];
+    
+    return 'https://via.placeholder.com/800x400?text=Noticia';
 }
 
-/**
- * Scraping de una fuente específica
- */
 async function scrapearFuente(fuente) {
-    console.log(`\n📰 Scrapeando: ${fuente.nombre} (${fuente.url})`);
-
+    console.log(`\n📰 Procesando: ${fuente.nombre}`);
+    
     try {
-        const response = await fetch(fuente.url, {
-            headers: {
-                'User-Agent': config.userAgent
-            },
-            timeout: config.timeout
-        });
-
-        if (!response.ok) {
-            console.warn(`⚠️  Error HTTP ${response.status} para ${fuente.nombre}`);
-            return [];
-        }
-
-        const html = await response.text();
-        const $ = cheerio.load(html);
+        const feed = await parser.parseURL(fuente.rss);
+        console.log(`   ✓ Feed obtenido: ${feed.items.length} items`);
+        
         const noticias = [];
-
-        $(fuente.selector).each((index, element) => {
-            if (index >= config.maxNoticiasPorFuente) return false;
-
-            const $el = $(element);
-
-            const titulo = limpiarTexto($el.find(fuente.campos.titulo).text());
-            const resumen = limpiarTexto($el.find(fuente.campos.resumen).text());
-            const imagenSrc = $el.find(fuente.campos.imagen).attr('src');
-            const urlRelativa = $el.find(fuente.campos.url).attr('href');
-
-            // Validar que tenga al menos título
-            if (!titulo || titulo.length < 10) return;
-
-            const url = urlRelativa
-                ? (urlRelativa.startsWith('http') ? urlRelativa : new URL(urlRelativa, fuente.url).href)
-                : fuente.url;
-
+        const items = feed.items.slice(0, config.maxNoticiasPorFuente);
+        
+        for (const item of items) {
+            const titulo = limpiarHTML(item.title);
+            if (!titulo || titulo.length < 10) continue;
+            
+            const resumen = limpiarHTML(item.contentSnippet || item.description || '').substring(0, 300);
+            const contenido = limpiarHTML(item.content || item['content:encoded'] || item.description || '');
+            const imagen = obtenerImagen(item);
+            const url = item.link || fuente.rss;
+            const fecha = item.pubDate || item.isoDate || new Date().toISOString();
+            
             noticias.push({
                 id: generarId(),
                 titulo: titulo,
-                resumen: resumen || titulo.substring(0, 150) + '...',
-                contenido: '', // Se puede expandir después
+                resumen: resumen,
+                contenido: contenido,
                 categoria: fuente.categoria,
-                imagen: obtenerUrlImagen(imagenSrc, fuente.url),
+                imagen: imagen,
                 fuente: fuente.nombre,
                 url: url,
-                fecha: new Date().toISOString(),
+                fecha: new Date(fecha).toISOString(),
                 destacada: false,
                 scrapeada: true
             });
-        });
-
-        console.log(`   ✓ ${noticias.length} noticias encontradas`);
+        }
+        
+        console.log(`   ✓ ${noticias.length} noticias válidas`);
         return noticias;
-
+        
     } catch (error) {
-        console.error(`   ✗ Error scrapeando ${fuente.nombre}:`, error.message);
+        console.error(`   ✗ Error con ${fuente.nombre}: ${error.message}`);
         return [];
     }
 }
 
-/**
- * Función principal de scraping
- */
 async function ejecutarScraping() {
-    console.log('🚀 Iniciando scraping de noticias...');
-    console.log(`📅 Fecha: ${new Date().toLocaleString('es-ES')}`);
-
-    // Cargar noticias existentes
+    console.log('🚀 Iniciando scraping RSS...');
+    console.log(`📅 ${new Date().toLocaleString('es-ES')}`);
+    
     const datosExistentes = cargarNoticiasExistentes();
-    const noticiasExistentes = datosExistentes.noticias;
-
-    console.log(`📦 Noticias existentes: ${noticiasExistentes.length}`);
-
-    // Scraping de todas las fuentes activas
+    const existentes = datosExistentes.noticias;
+    console.log(`📦 Noticias existentes: ${existentes.length}`);
+    
     const fuentesActivas = fuentes.filter(f => f.activo);
-    let nuevasNoticias = [];
-
+    let todasLasNuevas = [];
+    
     for (const fuente of fuentesActivas) {
         const noticias = await scrapearFuente(fuente);
-        nuevasNoticias = nuevasNoticias.concat(noticias);
-
-        // Delay entre fuentes para no saturar
-        if (fuentesActivas.indexOf(fuente) < fuentesActivas.length - 1) {
-            await new Promise(resolve => setTimeout(resolve, config.delayEntreFuentes));
-        }
+        todasLasNuevas = todasLasNuevas.concat(noticias);
     }
-
-    console.log(`\n📊 Total nuevas noticias: ${nuevasNoticias.length}`);
-
-    // Filtrar noticias duplicadas (por título similar)
-    const noticiasUnicas = nuevasNoticias.filter(nueva => {
-        return !noticiasExistentes.some(existente =>
-            existente.titulo.toLowerCase() === nueva.titulo.toLowerCase()
-        );
-    });
-
-    console.log(`✨ Noticias únicas a añadir: ${noticiasUnicas.length}`);
-
-    // Añadir nuevas noticias (NUNCA borramos las existentes)
-    const todasLasNoticias = noticiasExistentes.concat(noticiasUnicas);
-
-    // Marcar la más reciente como destacada (opcional)
-    if (noticiasUnicas.length > 0) {
-        todasLasNoticias.forEach(n => n.destacada = false);
-        todasLasNoticias[todasLasNoticias.length - 1].destacada = true;
+    
+    console.log(`\n📊 Total nuevas crudas: ${todasLasNuevas.length}`);
+    
+    // Filtrar duplicados por título
+    const titulosExistentes = new Set(existentes.map(n => n.titulo.toLowerCase()));
+    const unicas = todasLasNuevas.filter(n => !titulosExistentes.has(n.titulo.toLowerCase()));
+    
+    console.log(`✨ Noticias únicas a añadir: ${unicas.length}`);
+    
+    // Combinar (NUNCA borramos existentes)
+    const todas = existentes.concat(unicas);
+    
+    // Marcar la más reciente como destacada
+    todas.forEach(n => n.destacada = false);
+    if (unicas.length > 0) {
+        todas[todas.length - 1].destacada = true;
     }
-
-    // Guardar
-    const datosActualizados = {
-        noticias: todasLasNoticias,
+    
+    const resultado = {
+        noticias: todas,
         ultimaActualizacion: new Date().toISOString(),
-        totalNoticias: todasLasNoticias.length,
-        nuevasEstaEjecucion: noticiasUnicas.length
+        totalNoticias: todas.length,
+        nuevasEstaEjecucion: unicas.length
     };
-
-    guardarNoticias(datosActualizados);
-
-    console.log('\n✅ Scraping completado exitosamente');
-    return datosActualizados;
+    
+    guardarNoticias(resultado);
+    
+    if (unicas.length === 0 && existentes.length === 0) {
+        console.error('❌ No se obtuvieron noticias de ninguna fuente');
+        process.exit(1);
+    }
+    
+    console.log('\n✅ Scraping completado');
 }
 
-// Ejecutar si se llama directamente
 if (require.main === module) {
     ejecutarScraping()
         .then(() => process.exit(0))
-        .catch(error => {
-            console.error('❌ Error fatal:', error);
+        .catch(err => {
+            console.error('❌ Error fatal:', err.message);
             process.exit(1);
         });
 }
-
-module.exports = { ejecutarScraping };
