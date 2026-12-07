@@ -13,14 +13,8 @@ module.exports = {
             activo: true
         },
         {
-            nombre: 'CNN en Español',
-            rss: 'http://cnnespanol.cnn.com/feed/',
-            categoria: 'general',
-            activo: true
-        },
-        {
             nombre: 'Deutsche Welle',
-            rss: 'https://rss.dw.com/rdf/rss-es-all',
+            rss: 'https://rss.dw.com/rdf/rss-sp-all',
             categoria: 'general',
             activo: true
         },
@@ -33,6 +27,18 @@ module.exports = {
         {
             nombre: 'Clarín',
             rss: 'https://www.clarin.com/rss/lo-ultimo/',
+            categoria: 'general',
+            activo: true
+        },
+        {
+            nombre: 'Euronews',
+            rss: 'https://www.euronews.com/rss?level=theme&name=news',
+            categoria: 'general',
+            activo: true
+        },
+        {
+            nombre: 'El Mundo',
+            rss: 'https://e00-elmundo.uecdn.es/rss/portada.xml',
             categoria: 'general',
             activo: true
         }
