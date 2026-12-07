@@ -11,36 +11,30 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
-      - name: Checkout del repositorio
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js
+      - name: Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Instalar dependencias del scraper
+      - name: Instalar dependencias
         run: |
           cd scraper
           npm install
 
-      - name: Ejecutar scraping
+      - name: Ejecutar scraping RSS
         run: |
           cd scraper
           node scraper.js
-        continue-on-error: true
 
-      - name: Generar datos de prueba si es necesario
-        run: |
-          cd scraper
-          node generar-datos.js
-
-      - name: Commit y push de cambios
+      - name: Commit cambios
         run: |
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
           git add api/data/noticias.json
-          git diff --staged --quiet || git commit -m "📰 Actualización de noticias - $(date '+%Y-%m-%d %H:%M:%S')"
+          git diff --staged --quiet || git commit -m "📰 Actualización - $(date '+%Y-%m-%d %H:%M')"
           git push
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
