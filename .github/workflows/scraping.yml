@@ -21,12 +21,12 @@ jobs:
 
       - name: Instalar dependencias
         run: |
-          cd scraper
+          cd periodico-digital/scraper
           npm install
 
       - name: Ejecutar scraping RSS
         run: |
-          cd scraper
+          cd periodico-digital/scraper
           node scraper.js
 
       - name: Commit cambios
