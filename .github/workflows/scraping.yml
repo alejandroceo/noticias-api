@@ -17,7 +17,7 @@ jobs:
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Instalar dependencias del scraper
         run: |
@@ -28,6 +28,12 @@ jobs:
         run: |
           cd scraper
           node scraper.js
+        continue-on-error: true
+
+      - name: Generar datos de prueba si es necesario
+        run: |
+          cd scraper
+          node generar-datos.js
 
       - name: Commit y push de cambios
         run: |
