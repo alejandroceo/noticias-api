@@ -7942,9 +7942,23 @@
       "fecha": "2026-12-09T23:03:37.000Z",
       "destacada": true,
       "scrapeada": true
+    },
+    {
+      "id": "mxi4183fbye6m87lf",
+      "titulo": "test",
+      "categoria": "ciencia",
+      "fuente": "bbc test",
+      "resumen": "test resumen",
+      "contenido": "test completo compl",
+      "imagen": "",
+      "url": "#",
+      "fecha": "2026-12-10T22:09:53.979Z",
+      "destacada": false,
+      "scrapeada": false
     }
   ],
-  "ultimaActualizacion": "2026-12-10T08:47:57.197Z",
-  "totalNoticias": 611,
-  "nuevasEstaEjecucion": 61
+  "tarjetasFijas": [],
+  "ultimaActualizacion": "2026-12-10T22:09:53.980Z",
+  "totalNoticias": 612,
+  "nuevasEstaEjecucion": 0
 }
