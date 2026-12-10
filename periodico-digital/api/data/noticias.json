@@ -7940,7 +7940,7 @@
       "fuente": "El Mundo",
       "url": "https://www.elmundo.es/yodona/belleza/2026/12/10/6b1170dffc6c83eb3f8b45a6.html",
       "fecha": "2026-12-09T23:03:37.000Z",
-      "destacada": true,
+      "destacada": false,
       "scrapeada": true
     },
     {
@@ -7953,12 +7953,12 @@
       "imagen": "",
       "url": "#",
       "fecha": "2026-12-10T22:09:53.979Z",
-      "destacada": false,
+      "destacada": true,
       "scrapeada": false
     }
   ],
   "tarjetasFijas": [],
-  "ultimaActualizacion": "2026-12-10T22:09:53.980Z",
+  "ultimaActualizacion": "2026-12-10T22:10:54.267Z",
   "totalNoticias": 612,
   "nuevasEstaEjecucion": 0
 }
