@@ -1,12 +1,13 @@
 {
   "name": "scraper-periodico",
   "version": "1.0.0",
-  "description": "Scraper de noticias vía RSS",
+  "description": "Scraper de noticias vía RSS con extracción de imágenes OG",
   "main": "scraper.js",
   "scripts": {
     "scrape": "node scraper.js"
   },
   "dependencies": {
-    "rss-parser": "^3.13.0"
+    "rss-parser": "^3.13.0",
+    "node-fetch": "^2.7.0"
   }
 }
