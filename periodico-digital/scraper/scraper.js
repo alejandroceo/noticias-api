@@ -5,7 +5,9 @@ const path = require('path');
 const { fuentes, config } = require('./fuentes');
 
 const RUTA_NOTICIAS = path.join(__dirname, '..', 'api', 'data', 'noticias.json');
-const parser = new Parser({ timeout: config.timeout, headers: { 'User-Agent': 'Mozilla/5.0' } });
+const RUTA_SITEMAP = path.join(__dirname, '..', 'sitemap.xml');
+const SITE_URL = 'https://alejandroceo.github.io/sitio-web';
+const parser = new Parser({ timeout: config.timeout, headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' } });
 
 // ===== PALABRAS CLAVE PARA CLASIFICAR =====
 const PALABRAS_CLAVE = {
@@ -19,6 +21,38 @@ const PALABRAS_CLAVE = {
     internacional: ['internacional', 'extranjero', 'ONU', 'global', 'mundo', 'países', 'fronteras', 'migración', 'refugiados', 'guerra', 'paz', 'conflicto', 'diplomático', 'embajada', 'sanciones', 'cumbre']
 };
 
+// ===== NUEVO: Extraer imagen OG de la URL original =====
+async function extraerImagenOG(urlArticulo) {
+    try {
+        const res = await fetch(urlArticulo, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            timeout: 8000
+        });
+        if (!res.ok) return null;
+
+        const html = await res.text();
+
+        // Buscar og:image (la imagen principal del artículo)
+        const ogMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+                        html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+
+        if (ogMatch && ogMatch[1]) {
+            let img = ogMatch[1].trim();
+            if (img.startsWith('//')) img = 'https:' + img;
+            if (img.startsWith('/')) {
+                try { img = new URL(img, urlArticulo).href; } catch(e) {}
+            }
+            // Validar que sea una URL de imagen válida
+            if (img.startsWith('http') && (img.includes('.jpg') || img.includes('.jpeg') || img.includes('.png') || img.includes('.webp') || img.includes('image'))) {
+                return img;
+            }
+        }
+        return null;
+    } catch (e) {
+        return null;
+    }
+}
+
 function cargarNoticiasExistentes() {
     try {
         if (fs.existsSync(RUTA_NOTICIAS)) {
@@ -27,7 +61,7 @@ function cargarNoticiasExistentes() {
     } catch (e) {
         console.log('Sin datos previos:', e.message);
     }
-    return { noticias: [] };
+    return { noticias: [], tarjetasFijas: [] };
 }
 
 function guardarNoticias(datos) {
@@ -53,35 +87,6 @@ function limpiarHTML(html) {
         .replace(/&#\d+;/g, '')
         .replace(/\s+/g, ' ')
         .trim();
-}
-
-// ===== NUEVO: Extraer imagen OG de la URL original =====
-async function extraerImagenOG(urlArticulo) {
-    try {
-        const res = await fetch(urlArticulo, {
-            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-            timeout: 8000
-        });
-        if (!res.ok) return null;
-
-        const html = await res.text();
-        
-        // Buscar og:image (la imagen principal del artículo)
-        const ogMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
-                        html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
-        
-        if (ogMatch && ogMatch[1]) {
-            let img = ogMatch[1].trim();
-            if (img.startsWith('//')) img = 'https:' + img;
-            if (img.startsWith('/')) {
-                try { img = new URL(img, urlArticulo).href; } catch(e) {}
-            }
-            return img;
-        }
-        return null;
-    } catch (e) {
-        return null;
-    }
 }
 
 function obtenerImagenFallback(item) {
@@ -116,6 +121,43 @@ function clasificarNoticia(titulo, resumen, contenido) {
     return mayorPuntaje < 2 ? 'general' : mejorCategoria;
 }
 
+// ===== NUEVO: Generar sitemap.xml =====
+function generarSitemap(noticias) {
+    const urls = [
+        { loc: SITE_URL + '/', changefreq: 'daily', priority: '1.0' },
+        { loc: SITE_URL + '/noticia.html', changefreq: 'daily', priority: '0.9' }
+    ];
+
+    // Agregar cada noticia como URL individual
+    noticias.slice(0, 100).forEach(n => {
+        if (n.id) {
+            urls.push({
+                loc: `${SITE_URL}/noticia.html?id=${n.id}`,
+                lastmod: new Date(n.fecha).toISOString().split('T')[0],
+                changefreq: 'monthly',
+                priority: '0.7'
+            });
+        }
+    });
+
+    let xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+`;
+    urls.forEach(u => {
+        xml += `  <url>
+    <loc>${u.loc}</loc>
+    ${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}
+    <changefreq>${u.changefreq}</changefreq>
+    <priority>${u.priority}</priority>
+  </url>
+`;
+    });
+    xml += `</urlset>`;
+
+    fs.writeFileSync(RUTA_SITEMAP, xml, 'utf8');
+    console.log(`🗺️ Sitemap generado: ${urls.length} URLs`);
+}
+
 async function scrapearFuente(fuente) {
     console.log(`\n📰 ${fuente.nombre}`);
     try {
@@ -131,18 +173,20 @@ async function scrapearFuente(fuente) {
             const contenido = limpiarHTML(item.content || item['content:encoded'] || item.description || '');
             const categoria = clasificarNoticia(titulo, resumen, contenido);
             const urlArticulo = item.link || fuente.rss;
-            
-            // Primero intentar imagen del RSS
+
+            // 1. Primero intentar imagen del RSS
             let imagen = obtenerImagenFallback(item);
-            
-            // Si no hay imagen del RSS, extraer OG de la URL original
+
+            // 2. Si no hay imagen del RSS, extraer OG de la URL original
             if (!imagen && urlArticulo && urlArticulo !== fuente.rss) {
-                console.log(`   🔍 Extrayendo imagen OG de: ${urlArticulo.substring(0, 60)}...`);
+                console.log(`   🔍 OG: ${urlArticulo.substring(0, 60)}...`);
                 const ogImage = await extraerImagenOG(urlArticulo);
                 if (ogImage) {
                     imagen = ogImage;
-                    console.log(`   ✓ Imagen OG obtenida`);
+                    console.log(`   ✓ OG obtenida`);
                 }
+                // Pequeña pausa para no saturar
+                await new Promise(r => setTimeout(r, 300));
             }
 
             noticias.push({
@@ -200,12 +244,16 @@ async function ejecutarScraping() {
     todas.forEach(n => n.destacada = false);
     if (todas.length > 0) todas[todas.length - 1].destacada = true;
 
-    guardarNoticias({
+    const resultado = {
         noticias: todas,
+        tarjetasFijas: datosExistentes.tarjetasFijas || [],
         ultimaActualizacion: new Date().toISOString(),
         totalNoticias: todas.length,
         nuevasEstaEjecucion: unicas.length
-    });
+    };
+
+    guardarNoticias(resultado);
+    generarSitemap(todas);
 
     console.log('✅ Completado');
 }
