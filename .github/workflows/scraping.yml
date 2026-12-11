@@ -22,7 +22,7 @@ jobs:
       - name: Checkout sitio-web
         uses: actions/checkout@v4
         with:
-          repository: alejandroceo/sitio-web
+          repository: alejandroceo/web-noticias
           token: ${{ secrets.VERCEL_REPO_TOKEN }}
           path: sitio-web
 
