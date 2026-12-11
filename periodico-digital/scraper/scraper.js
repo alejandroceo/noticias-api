@@ -6,7 +6,7 @@ const { fuentes, config } = require('./fuentes');
 
 const RUTA_NOTICIAS = path.join(__dirname, '..', 'api', 'data', 'noticias.json');
 const RUTA_SITEMAP = path.join(__dirname, '..', 'sitemap.xml');
-const SITE_URL = 'https://alejandroceo.github.io/sitio-web';
+const SITE_URL = 'https://mundonoticias.online';
 const parser = new Parser({ timeout: config.timeout, headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' } });
 
 // ===== PALABRAS CLAVE PARA CLASIFICAR =====
