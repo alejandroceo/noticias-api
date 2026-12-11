@@ -14,8 +14,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout noticias-api
         uses: actions/checkout@v4
+        with:
+          path: noticias-api
+
+      - name: Checkout sitio-web
+        uses: actions/checkout@v4
+        with:
+          repository: alejandroceo/sitio-web
+          token: ${{ secrets.VERCEL_REPO_TOKEN }}
+          path: sitio-web
 
       - name: Node.js
         uses: actions/setup-node@v4
@@ -24,20 +33,34 @@ jobs:
 
       - name: Instalar dependencias
         run: |
-          cd periodico-digital/scraper
+          cd noticias-api/periodico-digital/scraper
           npm install
 
       - name: Ejecutar scraping RSS
         run: |
-          cd periodico-digital/scraper
+          cd noticias-api/periodico-digital/scraper
           node scraper.js
 
-      - name: Commit cambios
+      - name: Copiar sitemap al repo del sitio web
         run: |
+          cp noticias-api/periodico-digital/sitemap.xml sitio-web/sitemap.xml
+          mkdir -p sitio-web/api/data
+          cp noticias-api/periodico-digital/api/data/noticias.json sitio-web/api/data/noticias.json
+
+      - name: Commit en noticias-api
+        run: |
+          cd noticias-api
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
           git add periodico-digital/api/data/noticias.json periodico-digital/sitemap.xml
           git diff --staged --quiet || git commit -m "📰 Actualización - $(date '+%Y-%m-%d %H:%M')"
           git push
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit en sitio-web (Vercel)
+        run: |
+          cd sitio-web
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+          git add sitemap.xml
+          git diff --staged --quiet || git commit -m "🗺️ Sitemap actualizado - $(date '+%Y-%m-%d %H:%M')"
+          git push
