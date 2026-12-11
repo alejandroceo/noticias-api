@@ -7944,19 +7944,6 @@
       "scrapeada": true
     },
     {
-      "id": "mxi4183fbye6m87lf",
-      "titulo": "test",
-      "categoria": "ciencia",
-      "fuente": "bbc test",
-      "resumen": "test resumen",
-      "contenido": "test completo compl",
-      "imagen": "",
-      "url": "#",
-      "fecha": "2026-12-10T22:09:53.979Z",
-      "destacada": false,
-      "scrapeada": false
-    },
-    {
       "id": "mxiajyjsryxo3irqb",
       "titulo": "Quién es Gadi Eisenkot, el general retirado cuyo hijo murió en Gaza y que ahora releva a Netanyahu como primer ministro de Israel",
       "resumen": "Apenas cuatro años después de entrar en política, el exjefe del Estado Mayor del ejército israelí fue investido este jueves por el Parlamento israelí como primer ministro.",
@@ -9453,7 +9440,7 @@
     }
   ],
   "tarjetasFijas": [],
-  "ultimaActualizacion": "2026-12-11T01:13:24.583Z",
-  "totalNoticias": 727,
-  "nuevasEstaEjecucion": 115
+  "ultimaActualizacion": "2026-12-11T01:31:00.590Z",
+  "totalNoticias": 726,
+  "nuevasEstaEjecucion": 0
 }
