@@ -21,7 +21,38 @@ const PALABRAS_CLAVE = {
     internacional: ['internacional', 'extranjero', 'ONU', 'global', 'mundo', 'países', 'fronteras', 'migración', 'refugiados', 'guerra', 'paz', 'conflicto', 'diplomático', 'embajada', 'sanciones', 'cumbre']
 };
 
-// ===== NUEVO: Extraer imagen OG mejorada =====
+// ✅ NUEVO: Validar si una URL es realmente una imagen
+function esImagenValida(url) {
+    if (!url || typeof url !== 'string') return false;
+    if (!url.startsWith('http')) return false;
+    
+    // Rechazar tracking pixels, analytics, etc.
+    const patronesSospechosos = [
+        'imrworldwide.com',
+        'doubleclick.net',
+        'google-analytics.com',
+        'googletagmanager.com',
+        'facebook.com/tr',
+        'pixel.',
+        'tracking.',
+        'beacon.',
+        'cgi-bin/m?',
+        'pixelcounter',
+        'taboola.com',
+        'outbrain.com'
+    ];
+    
+    for (const patron of patronesSospechosos) {
+        if (url.includes(patron)) return false;
+    }
+    
+    // Debe tener al menos 30 caracteres (URLs reales de imágenes son largas)
+    if (url.length < 30) return false;
+    
+    return true;
+}
+
+// ✅ NUEVO: Extraer imagen OG mejorada (7 patrones + Schema.org)
 async function extraerImagenOG(urlArticulo) {
     try {
         const res = await fetch(urlArticulo, {
@@ -40,29 +71,43 @@ async function extraerImagenOG(urlArticulo) {
             /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image:secure_url["']/i,
             /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
             /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i,
-            /<meta[^>]+property=["']twitter:image["'][^>]+content=["']([^"']+)["']/i
+            /<meta[^>]+property=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+            /<meta[^>]+name=["']cXenseParse:une-image-social["'][^>]+content=["']([^"']+)["']/i
         ];
 
         for (const patron of patrones) {
             const match = html.match(patron);
             if (match && match[1]) {
                 let img = match[1].trim();
-                // Normalizar URL
                 if (img.startsWith('//')) img = 'https:' + img;
                 if (img.startsWith('/')) {
                     try { img = new URL(img, urlArticulo).href; } catch(e) { continue; }
                 }
-                // Validar que sea URL válida de imagen (más permisivo)
-                if (img.startsWith('http') && img.length > 20) {
+                if (esImagenValida(img)) {
                     console.log(`   ✓ OG encontrada: ${img.substring(0, 80)}...`);
                     return img;
                 }
             }
         }
 
-        // Fallback: buscar primera imagen grande en el HTML
+        // Fallback: buscar en Schema.org JSON-LD
+        const schemaMatch = html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/i);
+        if (schemaMatch) {
+            try {
+                const schema = JSON.parse(schemaMatch[1]);
+                if (schema.image) {
+                    let img = typeof schema.image === 'string' ? schema.image : schema.image.url;
+                    if (img && esImagenValida(img)) {
+                        console.log(`   ✓ Schema.org encontrada: ${img.substring(0, 80)}...`);
+                        return img;
+                    }
+                }
+            } catch(e) {}
+        }
+
+        // Fallback final: buscar primera imagen grande en el HTML
         const imgMatch = html.match(/<img[^>]+src=["'](https?:\/\/[^"']+\.(?:jpg|jpeg|png|webp|gif|avif)[^"']*)["']/i);
-        if (imgMatch && imgMatch[1]) {
+        if (imgMatch && imgMatch[1] && esImagenValida(imgMatch[1])) {
             return imgMatch[1];
         }
 
@@ -108,13 +153,30 @@ function limpiarHTML(html) {
         .trim();
 }
 
+// ✅ MEJORADO: Obtener imagen del RSS con validación
 function obtenerImagenFallback(item) {
-    if (item.enclosure && item.enclosure.url) return item.enclosure.url;
-    if (item.mediaContent && item.mediaContent.url) return item.mediaContent.url;
-    if (item.mediaThumbnail && item.mediaThumbnail.url) return item.mediaThumbnail.url;
+    // 1. Enclosure (pero validar que sea imagen real)
+    if (item.enclosure && item.enclosure.url && esImagenValida(item.enclosure.url)) {
+        return item.enclosure.url;
+    }
+    
+    // 2. Media content
+    if (item.mediaContent && item.mediaContent.url && esImagenValida(item.mediaContent.url)) {
+        return item.mediaContent.url;
+    }
+    
+    // 3. Media thumbnail
+    if (item.mediaThumbnail && item.mediaThumbnail.url && esImagenValida(item.mediaThumbnail.url)) {
+        return item.mediaThumbnail.url;
+    }
+    
+    // 4. Buscar en el contenido HTML
     const contenido = item.content || item['content:encoded'] || item.description || '';
     const match = contenido.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/);
-    if (match) return match[1];
+    if (match && match[1] && esImagenValida(match[1])) {
+        return match[1];
+    }
+    
     return '';
 }
 
@@ -156,17 +218,22 @@ async function scrapearFuente(fuente) {
             const categoria = clasificarNoticia(titulo, resumen, contenido);
             const urlArticulo = item.link || fuente.rss;
 
-            // 1. Primero intentar imagen del RSS
+            // 1. Primero intentar imagen del RSS (con validación)
             let imagen = obtenerImagenFallback(item);
+            
+            // Si la imagen del RSS no es válida, limpiarla
+            if (imagen && !esImagenValida(imagen)) {
+                console.log(`   ⚠ Imagen RSS inválida, buscando OG...`);
+                imagen = '';
+            }
 
-            // 2. Si no hay imagen del RSS, extraer OG de la URL original
+            // 2. Si no hay imagen válida del RSS, extraer OG de la URL original
             if (!imagen && urlArticulo && urlArticulo !== fuente.rss) {
                 console.log(`   🔍 OG: ${urlArticulo.substring(0, 60)}...`);
                 const ogImage = await extraerImagenOG(urlArticulo);
                 if (ogImage) {
                     imagen = ogImage;
                 }
-                // Pequeña pausa para no saturar
                 await new Promise(r => setTimeout(r, 200));
             }
 
