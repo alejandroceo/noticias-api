@@ -21,32 +21,51 @@ const PALABRAS_CLAVE = {
     internacional: ['internacional', 'extranjero', 'ONU', 'global', 'mundo', 'países', 'fronteras', 'migración', 'refugiados', 'guerra', 'paz', 'conflicto', 'diplomático', 'embajada', 'sanciones', 'cumbre']
 };
 
-// ===== NUEVO: Extraer imagen OG de la URL original =====
+// ===== NUEVO: Extraer imagen OG mejorada =====
 async function extraerImagenOG(urlArticulo) {
     try {
         const res = await fetch(urlArticulo, {
             headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
-            timeout: 8000
+            timeout: 10000
         });
         if (!res.ok) return null;
 
         const html = await res.text();
 
-        // Buscar og:image (la imagen principal del artículo)
-        const ogMatch = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
-                        html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+        // Patrones de búsqueda (en orden de prioridad)
+        const patrones = [
+            /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+            /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+            /<meta[^>]+property=["']og:image:secure_url["'][^>]+content=["']([^"']+)["']/i,
+            /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image:secure_url["']/i,
+            /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+            /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i,
+            /<meta[^>]+property=["']twitter:image["'][^>]+content=["']([^"']+)["']/i
+        ];
 
-        if (ogMatch && ogMatch[1]) {
-            let img = ogMatch[1].trim();
-            if (img.startsWith('//')) img = 'https:' + img;
-            if (img.startsWith('/')) {
-                try { img = new URL(img, urlArticulo).href; } catch(e) {}
-            }
-            // Validar que sea una URL de imagen válida
-            if (img.startsWith('http') && (img.includes('.jpg') || img.includes('.jpeg') || img.includes('.png') || img.includes('.webp') || img.includes('image'))) {
-                return img;
+        for (const patron of patrones) {
+            const match = html.match(patron);
+            if (match && match[1]) {
+                let img = match[1].trim();
+                // Normalizar URL
+                if (img.startsWith('//')) img = 'https:' + img;
+                if (img.startsWith('/')) {
+                    try { img = new URL(img, urlArticulo).href; } catch(e) { continue; }
+                }
+                // Validar que sea URL válida de imagen (más permisivo)
+                if (img.startsWith('http') && img.length > 20) {
+                    console.log(`   ✓ OG encontrada: ${img.substring(0, 80)}...`);
+                    return img;
+                }
             }
         }
+
+        // Fallback: buscar primera imagen grande en el HTML
+        const imgMatch = html.match(/<img[^>]+src=["'](https?:\/\/[^"']+\.(?:jpg|jpeg|png|webp|gif|avif)[^"']*)["']/i);
+        if (imgMatch && imgMatch[1]) {
+            return imgMatch[1];
+        }
+
         return null;
     } catch (e) {
         return null;
@@ -94,7 +113,7 @@ function obtenerImagenFallback(item) {
     if (item.mediaContent && item.mediaContent.url) return item.mediaContent.url;
     if (item.mediaThumbnail && item.mediaThumbnail.url) return item.mediaThumbnail.url;
     const contenido = item.content || item['content:encoded'] || item.description || '';
-    const match = contenido.match(/<img[^>]+src="([^"]+)"/);
+    const match = contenido.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/);
     if (match) return match[1];
     return '';
 }
@@ -119,43 +138,6 @@ function clasificarNoticia(titulo, resumen, contenido) {
         }
     }
     return mayorPuntaje < 2 ? 'general' : mejorCategoria;
-}
-
-// ===== NUEVO: Generar sitemap.xml =====
-function generarSitemap(noticias) {
-    const urls = [
-        { loc: SITE_URL + '/', changefreq: 'daily', priority: '1.0' },
-        { loc: SITE_URL + '/noticia.html', changefreq: 'daily', priority: '0.9' }
-    ];
-
-    // Agregar cada noticia como URL individual
-    noticias.slice(0, 100).forEach(n => {
-        if (n.id) {
-            urls.push({
-                loc: `${SITE_URL}/noticia.html?id=${n.id}`,
-                lastmod: new Date(n.fecha).toISOString().split('T')[0],
-                changefreq: 'monthly',
-                priority: '0.7'
-            });
-        }
-    });
-
-    let xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-`;
-    urls.forEach(u => {
-        xml += `  <url>
-    <loc>${u.loc}</loc>
-    ${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}
-    <changefreq>${u.changefreq}</changefreq>
-    <priority>${u.priority}</priority>
-  </url>
-`;
-    });
-    xml += `</urlset>`;
-
-    fs.writeFileSync(RUTA_SITEMAP, xml, 'utf8');
-    console.log(`🗺️ Sitemap generado: ${urls.length} URLs`);
 }
 
 async function scrapearFuente(fuente) {
@@ -183,10 +165,9 @@ async function scrapearFuente(fuente) {
                 const ogImage = await extraerImagenOG(urlArticulo);
                 if (ogImage) {
                     imagen = ogImage;
-                    console.log(`   ✓ OG obtenida`);
                 }
                 // Pequeña pausa para no saturar
-                await new Promise(r => setTimeout(r, 300));
+                await new Promise(r => setTimeout(r, 200));
             }
 
             noticias.push({
@@ -209,6 +190,41 @@ async function scrapearFuente(fuente) {
         console.error(`   ✗ ${error.message}`);
         return [];
     }
+}
+
+function generarSitemap(noticias) {
+    const urls = [
+        { loc: SITE_URL + '/', changefreq: 'daily', priority: '1.0' },
+        { loc: SITE_URL + '/noticia.html', changefreq: 'daily', priority: '0.9' }
+    ];
+
+    noticias.slice(0, 100).forEach(n => {
+        if (n.id) {
+            urls.push({
+                loc: `${SITE_URL}/noticia.html?id=${n.id}`,
+                lastmod: new Date(n.fecha).toISOString().split('T')[0],
+                changefreq: 'monthly',
+                priority: '0.7'
+            });
+        }
+    });
+
+    let xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+`;
+    urls.forEach(u => {
+        xml += `  <url>
+    <loc>${u.loc}</loc>
+    ${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}
+    <changefreq>${u.changefreq}</changefreq>
+    <priority>${u.priority}</priority>
+  </url>
+`;
+    });
+    xml += `</urlset>`;
+
+    fs.writeFileSync(RUTA_SITEMAP, xml, 'utf8');
+    console.log(`🗺️ Sitemap generado: ${urls.length} URLs`);
 }
 
 async function ejecutarScraping() {
