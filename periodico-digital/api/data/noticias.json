@@ -13465,12 +13465,25 @@
       "fuente": "El Mundo",
       "url": "https://www.elmundo.es/salud/2026/12/13/6b1d8d1621efa006418b457f.html",
       "fecha": "2026-12-13T00:17:59.000Z",
+      "destacada": false,
+      "scrapeada": true
+    },
+    {
+      "id": "mxl4rm1ssw8fpic64",
+      "titulo": "Los hutíes actualizan a 71 el balance de fallecidos en un centro de reclusión de Saada",
+      "resumen": "Según fuentes citadas por el canal oficial de los rebeldes apoyados por Irán, grupos de rescatistas han recuperado los cuerpos de 63 reclusos y ocho trabajadores penitenciarios, tras un ataque atribuido a Arabia Saudita, pero aún no reivindicado por Riad. Un portavoz militar de los rebeldes hutíes a",
+      "contenido": "Según fuentes citadas por el canal oficial de los rebeldes apoyados por Irán, grupos de rescatistas han recuperado los cuerpos de 63 reclusos y ocho trabajadores penitenciarios, tras un ataque atribuido a Arabia Saudita, pero aún no reivindicado por Riad. Un portavoz militar de los rebeldes hutíes aseguró que llevaron a cabo cinco operaciones contra intereses sauditas. Por otro lado, un petrolero fue impactado por un proyectil en el estrecho de Ormuz.",
+      "categoria": "general",
+      "imagen": "https://s.france24.com/media/display/e61ad216-f67c-11f1-88e1-af8654021c81/w:1024/p:16x9/2026-12-12T172218Z-1718809577-RC2F6PAT6XZN-RTRMADP-3-IRAN-CRISIS-SAUDI-YEMEN.jpg",
+      "fuente": "France 24",
+      "url": "https://www.france24.com/es/medio-oriente/20261212-en-directo-hut%C3%ADes-elevan-a-57-los-muertos-por-ataque-atribuido-a-arabia-saudita-en-una-prisi%C3%B3n-en-yemen",
+      "fecha": "2026-12-12T16:34:36.000Z",
       "destacada": true,
       "scrapeada": true
     }
   ],
   "tarjetasFijas": [],
-  "ultimaActualizacion": "2026-12-13T00:46:09.734Z",
-  "totalNoticias": 1036,
-  "nuevasEstaEjecucion": 31
+  "ultimaActualizacion": "2026-12-13T00:53:50.968Z",
+  "totalNoticias": 1037,
+  "nuevasEstaEjecucion": 1
 }
